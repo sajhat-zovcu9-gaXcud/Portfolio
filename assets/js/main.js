@@ -34,6 +34,20 @@
   $$("[data-menu-open]").forEach(function (b) { b.addEventListener("click", openMenu); });
   $$("[data-menu-close]").forEach(function (b) { b.addEventListener("click", closeMenu); });
 
+  /* ---------- navbar: away on scroll down, back on scroll up ---------- */
+  var nav = $(".nav"), lastY = Math.max(window.scrollY, 0);
+  if (nav) {
+    window.addEventListener("scroll", function () {
+      var y = Math.max(window.scrollY, 0), d = y - lastY;
+      if (y <= nav.offsetHeight) nav.classList.remove("is-hidden");
+      else if (Math.abs(d) < 6) return; // ignore jitter
+      else nav.classList.toggle("is-hidden", d > 0);
+      lastY = y;
+    }, { passive: true });
+    // mouse at the top edge brings it back
+    document.addEventListener("mousemove", function (e) { if (e.clientY < 80) nav.classList.remove("is-hidden"); }, { passive: true });
+  }
+
   /* ---------- copy e-mail ---------- */
   var toast = $(".toast");
   $$("[data-copy]").forEach(function (b) {

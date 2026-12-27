@@ -156,7 +156,8 @@
       var nav = $(".viewer-nav", vEl); nav.hidden = !hasDesc;
       if (hasDesc) {
         var g = a.gallery, prev = ARTS[g[(a.index - 1 + g.length) % g.length]], next = ARTS[g[(a.index + 1) % g.length]];
-        $(".vprev", vEl).textContent = "← " + t(prev.title); $(".vnext", vEl).textContent = t(next.title) + " →";
+        var small = window.matchMedia("(max-width:767px)").matches; // mobile: short labels, as in Figma
+        $(".vprev", vEl).textContent = "← " + t(small ? LABELS.previous : prev.title); $(".vnext", vEl).textContent = t(small ? LABELS.nextb : next.title) + " →";
       }
       var img = $(".stage-scroll img", vEl);
       if (img.getAttribute("src") !== a.img) { img.onload = function () { viewer.layout(); }; img.src = a.img; }
@@ -191,6 +192,7 @@
     $(".vprev", vEl).addEventListener("click", function () { viewer.step(-1); });
     $(".vnext", vEl).addEventListener("click", function () { viewer.step(1); });
     window.addEventListener("resize", function () { if (viewer.open) viewer.layout(); });
+    window.matchMedia("(max-width:767px)").addEventListener("change", function () { if (viewer.open) viewer.render(); });
     // drag to pan
     var sc = $(".stage-scroll", vEl), drag = null;
     sc.addEventListener("pointerdown", function (e) { if (viewer.level === 0 || e.pointerType === "touch") return; drag = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; sc.classList.add("is-dragging"); sc.setPointerCapture(e.pointerId); });

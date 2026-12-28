@@ -80,7 +80,7 @@
     function setCycle(j) {
       var s = slides[idx]; cyc = j;
       $$(".cyc-video", s).forEach(function (v, k) { v.classList.toggle("is-on", k === j); });
-      $$(".cyc-item", s).forEach(function (b, k) { b.classList.toggle("is-on", k === j); });
+      $$(".cyc-item", s).forEach(function (b, k) { b.classList.toggle("is-on", k === j); b.parentNode.classList.toggle("is-on", k === j); });
       playActive();
     }
     function go(i) {

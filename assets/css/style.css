@@ -317,9 +317,15 @@ ul{padding:0;list-style:none}
 .device-tablet{width:407px;padding:23px 17px;border-radius:26px;background:#15171b;box-shadow:inset 0 0 0 3px #bcc5ce,0 18px 26px rgba(3,15,46,.32)}
 .device-tablet .screen{aspect-ratio:1460/2098;border-radius:7px}
 .cyc-video{display:none}.cyc-video.is-on{display:block}
-.cyc-list{display:flex;flex-direction:column;gap:12px;margin-top:8px;min-height:164px} /* same height for every feature, so nothing jumps */
+.cyc-list{display:flex;flex-direction:column;gap:12px;margin-top:8px;min-height:192px} /* same height for every feature, so nothing jumps */
 .cyc-list li{position:relative}
-.cyc-list li:not(:last-child)::before{content:"";position:absolute;left:4px;top:12px;bottom:-24px;width:1px;background:var(--graphite)}
+.cyc-list li::before{content:"";position:absolute;left:4px;top:0;bottom:-12px;width:1px;background:var(--graphite)}
+.cyc-list li:first-child::before{top:12px}
+.cyc-list li:last-child::before{bottom:auto;height:12px}
+/* the feature on screen gets more air than the other two */
+.cyc-list li.is-on:not(:first-child){padding-top:12px}
+.cyc-list li.is-on:not(:last-child){padding-bottom:12px}
+.cyc-list li.is-on:last-child::before{height:24px}
 .cyc-item{display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.55;text-align:left}
 .cyc-dot{position:relative;z-index:1;width:9px;height:9px;border-radius:999px;background:var(--graphite);flex:none}
 .cyc-item.is-on{color:var(--sunrise);font-weight:600}

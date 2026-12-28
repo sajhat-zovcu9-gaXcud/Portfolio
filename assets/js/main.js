@@ -65,6 +65,7 @@
   /* ---------- carousels ---------- */
   $$("[data-carousel]").forEach(function (root) {
     var slides = $$(".car-slide", root), dots = $$(".dot", root), idx = 0, visible = false, cyc = 0;
+    var arrowsOnly = root.hasAttribute("data-arrows-only"); // slides change only with the arrows
     function activeVideos() {
       var s = slides[idx];
       if (s.hasAttribute("data-cycle")) return [$$(".cyc-video", s)[cyc]];
@@ -85,12 +86,12 @@
     function go(i) {
       idx = (i + slides.length) % slides.length; cyc = 0;
       slides.forEach(function (s, k) { s.classList.toggle("is-active", k === idx); });
-      dots.forEach(function (d, k) { d.classList.toggle("is-active", k === idx); d.setAttribute("aria-current", k === idx ? "true" : "false"); });
+      dots.forEach(function (d, k) { d.classList.toggle("is-active", k === idx); if (!arrowsOnly) d.setAttribute("aria-current", k === idx ? "true" : "false"); });
       if (slides[idx].hasAttribute("data-cycle")) setCycle(0); else playActive();
     }
     $(".car-prev", root).addEventListener("click", function () { go(idx - 1); });
     $(".car-next", root).addEventListener("click", function () { go(idx + 1); });
-    dots.forEach(function (d) { d.addEventListener("click", function () { go(+d.dataset.go); }); });
+    if (!arrowsOnly) dots.forEach(function (d) { d.addEventListener("click", function () { go(+d.dataset.go); }); });
     $$(".cyc-item", root).forEach(function (b) { b.addEventListener("click", function () { setCycle(+b.dataset.cyc); }); });
     // switch at the end of each video
     $$("video", root).forEach(function (v) {
@@ -98,19 +99,19 @@
         var s = slides[idx];
         if (s.hasAttribute("data-cycle")) {
           var n = $$(".cyc-video", s).length;
-          if (cyc < n - 1) setCycle(cyc + 1); else go(idx + 1);
-        } else go(idx + 1);
+          if (cyc < n - 1) setCycle(cyc + 1); else if (arrowsOnly) setCycle(0); else go(idx + 1);
+        } else if (arrowsOnly) playActive(); else go(idx + 1);
       });
     });
     // image slides (no video) advance after 6 s
     var imgTimer = null;
-    function armImgTimer() { clearTimeout(imgTimer); if (visible && !$("video", slides[idx])) imgTimer = setTimeout(function () { go(idx + 1); }, 6000); }
+    function armImgTimer() { clearTimeout(imgTimer); if (visible && !arrowsOnly && !$("video", slides[idx])) imgTimer = setTimeout(function () { go(idx + 1); }, 6000); }
     root.addEventListener("click", armImgTimer);
     var origGo = go; go = function (i) { origGo(i); armImgTimer(); };
     // swipe on touch
     var sx = null;
     root.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; }, { passive: true });
-    root.addEventListener("touchend", function (e) { if (sx === null) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) go(idx + (dx < 0 ? 1 : -1)); sx = null; });
+    root.addEventListener("touchend", function (e) { if (sx === null || arrowsOnly) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) go(idx + (dx < 0 ? 1 : -1)); sx = null; });
     // keyboard
     root.setAttribute("tabindex", "0");
     root.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") go(idx + 1); if (e.key === "ArrowLeft") go(idx - 1); });
@@ -127,12 +128,14 @@
 
   /* ---------- artefact viewer ---------- */
   var vEl = $("#viewer");
-  var LEVELS = [1, 2.2, 4.5], LEVEL_KEYS = ["overview", "zoom", "detail"];
+  var LEVELS = [1, 2.2, 4.5]; // zoom steps of the buttons
+  var phone = window.matchMedia("(max-width:767px)");
+  function gutter() { return phone.matches ? 12 : 24; } // free space around an artefact, same as the .art border
   var viewer = {
-    open: false, id: null, level: 0,
+    open: false, id: null, z: 1, size: null, pinch: null,
     show: function (id) {
       if (!vEl || !ARTS[id]) return;
-      this.id = id; this.level = 0; this.open = true;
+      this.id = id; this.pinch = null; this.z = 1; this.open = true;
       lastFocus = document.activeElement;
       vEl.hidden = false; document.body.classList.add("no-scroll");
       this.render(); $(".viewer-close", vEl).focus();
@@ -159,30 +162,73 @@
         var small = window.matchMedia("(max-width:767px)").matches; // mobile: short labels, as in Figma
         $(".vprev", vEl).textContent = "← " + t(small ? LABELS.previous : prev.title); $(".vnext", vEl).textContent = t(small ? LABELS.nextb : next.title) + " →";
       }
-      var img = $(".stage-scroll img", vEl);
-      if (img.getAttribute("src") !== a.img) { img.onload = function () { viewer.layout(); }; img.src = a.img; }
+      var art = $(".art", vEl);
+      var small = a.imgSmall && window.matchMedia("(max-width:767px)").matches; // phones get a lighter file, still sharp when zoomed in
+      var tiles = a.tiles && !small ? a.tiles : [[small ? a.imgSmall : a.img, 0, 0, 100, 100]]; // [src, x, y, w, h] in %
+      if (art.dataset.src !== tiles[0][0]) {
+        art.dataset.src = tiles[0][0]; art.innerHTML = "";
+        this.size = small ? null : a.size || null; // full size in px; read from the file when not given
+        tiles.forEach(function (p) {
+          var im = new Image(); im.alt = ""; im.draggable = false;
+          im.style.cssText = "left:" + p[1] + "%;top:" + p[2] + "%;width:" + p[3] + "%;height:" + p[4] + "%";
+          im.onload = function () { if (!viewer.size && im.parentNode) { viewer.size = [im.naturalWidth, im.naturalHeight]; viewer.layout(); } };
+          im.src = p[0]; art.appendChild(im);
+        });
+      }
       this.layout();
       $(".viewer-body", vEl).scrollTop = 0;
     },
-    layout: function () {
-      var img = $(".stage-scroll img", vEl), stage = $(".stage", vEl), sc = $(".stage-scroll", vEl);
-      var w = img.naturalWidth || 1600, h = img.naturalHeight || 1000;
-      var sw = stage.clientWidth - 48, sh = stage.clientHeight - 48;
-      var fit = Math.min(sw / w, sh / h, 1.5);
-      var k = fit * LEVELS[this.level];
-      var cx = sc.scrollLeft + sc.clientWidth / 2, cy = sc.scrollTop + sc.clientHeight / 2;
-      var oldW = img.offsetWidth || 1;
-      img.style.width = Math.round(w * k) + "px"; img.style.height = Math.round(h * k) + "px";
-      stage.classList.toggle("is-overview", this.level === 0);
-      img.style.margin = this.level === 0 ? "auto" : "24px";
-      var r = img.offsetWidth / oldW;
-      if (this.level > 0) { sc.scrollLeft = cx * r - sc.clientWidth / 2; sc.scrollTop = cy * r - sc.clientHeight / 2; }
-      $(".zlabel", vEl).textContent = t(LABELS[LEVEL_KEYS[this.level]]);
-      $('[data-zoom="-1"]', vEl).disabled = this.level === 0;
-      $('[data-zoom="1"]', vEl).disabled = this.level === LEVELS.length - 1;
+    fit: function () {
+      var stage = $(".stage", vEl), s = this.size || [1600, 1000];
+      return Math.min((stage.clientWidth - 2 * gutter()) / s[0], (stage.clientHeight - 2 * gutter()) / s[1], 1.5);
     },
-    zoom: function (d) { this.level = Math.max(0, Math.min(LEVELS.length - 1, this.level + d)); this.layout(); },
-    step: function (d) { var a = ARTS[this.id]; if (!a.gallery) return; var g = a.gallery; this.id = g[(a.index + d + g.length) % g.length]; this.level = 0; this.render(); }
+    max: function () { var s = this.size; return s ? Math.max(LEVELS[2], Math.min(14, 0.7 / this.fit())) : LEVELS[2]; }, // never far beyond the real pixels
+    // lay the artefact out at the current zoom; keeps the point (u, v) of the artefact at the screen position (px, py)
+    layout: function (at) {
+      var art = $(".art", vEl), sc = $(".stage-scroll", vEl), box = sc.getBoundingClientRect();
+      if (!at) at = this.point(box.left + sc.clientWidth / 2, box.top + sc.clientHeight / 2);
+      this.z = Math.max(1, Math.min(this.max(), this.z));
+      var s = this.size || [1600, 1000], k = this.fit() * this.z;
+      art.style.transform = ""; art.style.visibility = this.size ? "" : "hidden";
+      art.style.width = Math.floor(s[0] * k) + "px"; art.style.height = Math.floor(s[1] * k) + "px";
+      $(".stage", vEl).classList.toggle("is-overview", this.z === 1);
+      var r = this.rect(); // where it landed, then scroll by the difference
+      sc.scrollLeft += r.left + at.u * r.width - at.px; sc.scrollTop += r.top + at.v * r.height - at.py;
+      this.label();
+    },
+    label: function () {
+      $(".zlabel", vEl).textContent = t(LABELS[this.z < 1.05 ? "overview" : this.z < 3.3 ? "zoom" : "detail"]);
+      $('[data-zoom="-1"]', vEl).disabled = this.z <= 1;
+      $('[data-zoom="1"]', vEl).disabled = this.z >= LEVELS[2] - 0.01;
+    },
+    rect: function () { var b = $(".art", vEl).getBoundingClientRect(), g = gutter(); return { left: b.left + g, top: b.top + g, width: b.width - 2 * g, height: b.height - 2 * g }; },
+    point: function (px, py) { // screen position -> position on the artefact (0..1)
+      var r = this.rect(), c = function (v) { return Math.max(0, Math.min(1, v || 0)); };
+      return { u: c((px - r.left) / r.width), v: c((py - r.top) / r.height), px: px, py: py };
+    },
+    zoom: function (d) { // buttons: next or previous of the three levels
+      var z = this.z, l = LEVELS.filter(function (v) { return d > 0 ? v > z + 0.01 : v < z - 0.01; });
+      this.endPinch(); if (l.length) { this.z = d > 0 ? l[0] : l[l.length - 1]; this.layout(); }
+    },
+    // two-finger zoom: a cheap transform while the fingers move, a sharp layout when they stop
+    startPinch: function (px, py) {
+      if (this.pinch) this.endPinch();
+      var r = this.rect(); this.pinch = { z: this.z, r: r, at: this.point(px, py), px: px, py: py };
+    },
+    movePinch: function (z, px, py) {
+      var p = this.pinch; if (!p) return;
+      this.z = Math.max(1, Math.min(this.max(), z)); p.px = px; p.py = py;
+      var f = this.z / p.z, art = $(".art", vEl);
+      art.style.transformOrigin = gutter() + "px " + gutter() + "px";
+      art.style.transform = "translate(" + (px - p.at.u * p.r.width * f - p.r.left) + "px," + (py - p.at.v * p.r.height * f - p.r.top) + "px) scale(" + f + ")";
+      this.label();
+    },
+    endPinch: function () {
+      var p = this.pinch; if (!p) return; this.pinch = null;
+      if (this.z < 1.05) this.z = 1;
+      this.layout({ u: p.at.u, v: p.at.v, px: p.px, py: p.py });
+    },
+    step: function (d) { var a = ARTS[this.id]; if (!a.gallery) return; var g = a.gallery; this.id = g[(a.index + d + g.length) % g.length]; this.pinch = null; this.z = 1; this.render(); }
   };
   window.__viewer = viewer;
   if (vEl) {
@@ -195,9 +241,39 @@
     window.matchMedia("(max-width:767px)").addEventListener("change", function () { if (viewer.open) viewer.render(); });
     // drag to pan
     var sc = $(".stage-scroll", vEl), drag = null;
-    sc.addEventListener("pointerdown", function (e) { if (viewer.level === 0 || e.pointerType === "touch") return; drag = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; sc.classList.add("is-dragging"); sc.setPointerCapture(e.pointerId); });
+    sc.addEventListener("pointerdown", function (e) { if (viewer.z === 1 || e.pointerType === "touch") return; drag = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; sc.classList.add("is-dragging"); sc.setPointerCapture(e.pointerId); });
     sc.addEventListener("pointermove", function (e) { if (!drag) return; sc.scrollLeft = drag.l - (e.clientX - drag.x); sc.scrollTop = drag.t - (e.clientY - drag.y); });
     ["pointerup", "pointercancel"].forEach(function (ev) { sc.addEventListener(ev, function () { drag = null; sc.classList.remove("is-dragging"); }); });
+    // zoom with two fingers on a touch screen
+    var pin = null;
+    var mid = function (e) { var a = e.touches[0], b = e.touches[1]; return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 }; };
+    sc.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 2) { if (pin) { pin = null; viewer.endPinch(); } return; }
+      if (e.cancelable) e.preventDefault();
+      var m = mid(e); viewer.startPinch(m.x, m.y); pin = { d: m.d, z: viewer.z };
+    }, { passive: false });
+    sc.addEventListener("touchmove", function (e) {
+      if (!pin || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      var m = mid(e); viewer.movePinch(pin.z * m.d / pin.d, m.x, m.y);
+    }, { passive: false });
+    ["touchend", "touchcancel"].forEach(function (ev) { sc.addEventListener(ev, function (e) { if (pin && e.touches.length < 2) { pin = null; viewer.endPinch(); } }); });
+    // the same gesture on a trackpad: Chrome, Edge and Firefox send it as ctrl + wheel, Safari as gesture events
+    var wz = 1, wt;
+    sc.addEventListener("wheel", function (e) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      if (!viewer.pinch) { viewer.startPinch(e.clientX, e.clientY); wz = viewer.z; }
+      var dy = Math.max(-25, Math.min(25, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+      wz = Math.max(1, Math.min(viewer.max(), wz * Math.exp(-dy / 100)));
+      viewer.movePinch(wz, viewer.pinch.px, viewer.pinch.py);
+      clearTimeout(wt); wt = setTimeout(function () { viewer.endPinch(); }, 140);
+    }, { passive: false });
+    if (!("ontouchstart" in window)) {
+      sc.addEventListener("gesturestart", function (e) { e.preventDefault(); viewer.startPinch(e.clientX, e.clientY); pin = { z: viewer.z }; });
+      sc.addEventListener("gesturechange", function (e) { e.preventDefault(); if (pin) viewer.movePinch(pin.z * e.scale, e.clientX, e.clientY); });
+      sc.addEventListener("gestureend", function (e) { e.preventDefault(); pin = null; viewer.endPinch(); });
+    } else sc.addEventListener("gesturestart", function (e) { e.preventDefault(); }); // iOS: keep the page itself from zooming
   }
 
   /* ---------- keyboard ---------- */

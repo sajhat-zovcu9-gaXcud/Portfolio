@@ -145,6 +145,7 @@
       var a = ARTS[this.id];
       var hasDesc = !!a.gallery;
       vEl.classList.toggle("no-desc", !hasDesc);
+      vEl.classList.toggle("is-plain", !!a.plain); // a simple picture: no zoom, no space around it
       $(".viewer-eyebrow", vEl).textContent = hasDesc ? t(LABELS.research_artefact) + " · " + (a.index + 1) + " " + t(LABELS.of) + " " + a.gallery.length : t(a.eyebrow);
       $("#viewer-title", vEl).textContent = t(a.title);
       var d = $(".viewer-desc", vEl); d.innerHTML = "";
@@ -186,6 +187,7 @@
     // lay the artefact out at the current zoom; keeps the point (u, v) of the artefact at the screen position (px, py)
     layout: function (at) {
       var art = $(".art", vEl), sc = $(".stage-scroll", vEl), box = sc.getBoundingClientRect();
+      if (ARTS[this.id].plain) { this.z = 1; art.style.transform = art.style.visibility = ""; art.style.width = art.style.height = "100%"; return; }
       if (!at) at = this.point(box.left + sc.clientWidth / 2, box.top + sc.clientHeight / 2);
       this.z = Math.max(1, Math.min(this.max(), this.z));
       var s = this.size || [1600, 1000], k = this.fit() * this.z;
@@ -207,11 +209,13 @@
       return { u: c((px - r.left) / r.width), v: c((py - r.top) / r.height), px: px, py: py };
     },
     zoom: function (d) { // buttons: next or previous of the three levels
+      if (ARTS[this.id].plain) return;
       var z = this.z, l = LEVELS.filter(function (v) { return d > 0 ? v > z + 0.01 : v < z - 0.01; });
       this.endPinch(); if (l.length) { this.z = d > 0 ? l[0] : l[l.length - 1]; this.layout(); }
     },
     // two-finger zoom: a cheap transform while the fingers move, a sharp layout when they stop
     startPinch: function (px, py) {
+      if (ARTS[this.id].plain) return;
       if (this.pinch) this.endPinch();
       var r = this.rect(); this.pinch = { z: this.z, r: r, at: this.point(px, py), px: px, py: py };
     },
@@ -263,6 +267,7 @@
     sc.addEventListener("wheel", function (e) {
       if (!e.ctrlKey) return;
       e.preventDefault();
+      if (ARTS[viewer.id].plain) return;
       if (!viewer.pinch) { viewer.startPinch(e.clientX, e.clientY); wz = viewer.z; }
       var dy = Math.max(-25, Math.min(25, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
       wz = Math.max(1, Math.min(viewer.max(), wz * Math.exp(-dy / 100)));

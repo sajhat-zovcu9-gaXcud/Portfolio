@@ -75,7 +75,12 @@
     function playActive() {
       pauseAll();
       if (!visible) return;
-      activeVideos().forEach(function (v) { loadVideo(v); try { v.currentTime = 0; } catch (e) {} var p = v.play(); if (p && p.catch) p.catch(function () {}); });
+      activeVideos().forEach(function (v) { loadVideo(v); try { v.currentTime = 0; } catch (e) {} var p = v.play(); if (p && p.catch) p.catch(function () {});
+        v.addEventListener("playing", loadNext, { once: true }); });
+    }
+    function loadNext() { // then the one that comes next
+      var s = slides[idx], c = $$(".cyc-video", s);
+      if (c[cyc + 1]) loadVideo(c[cyc + 1]); else loadVideo($("video", slides[(idx + 1) % slides.length]));
     }
     function setCycle(j) {
       var s = slides[idx]; cyc = j;
@@ -116,9 +121,9 @@
     root.setAttribute("tabindex", "0");
     root.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") go(idx + 1); if (e.key === "ArrowLeft") go(idx - 1); });
     if ("IntersectionObserver" in window) {
-      var near = new IntersectionObserver(function (es) { // fetch the videos one screen ahead, so they start at once
+      var near = new IntersectionObserver(function (es) { // fetch the first video one screen ahead, so it starts at once
         if (!es.some(function (en) { return en.isIntersecting; })) return;
-        near.disconnect(); $$("video", root).forEach(loadVideo);
+        near.disconnect(); activeVideos().forEach(loadVideo);
       }, { rootMargin: "100% 0px" });
       near.observe(root);
       new IntersectionObserver(function (es) {

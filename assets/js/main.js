@@ -59,8 +59,8 @@
     });
   });
 
-  /* ---------- videos: load lazily, play only when visible ---------- */
-  function loadVideo(v) { if (v && !v.src && v.dataset.src) { v.src = v.dataset.src; v.load(); } }
+  /* ---------- videos: first frame as poster, load shortly before they come into view, play only when visible ---------- */
+  function loadVideo(v) { if (v && !v.src && v.dataset.src) { v.preload = "auto"; v.src = v.dataset.src; v.load(); } }
 
   /* ---------- carousels ---------- */
   $$("[data-carousel]").forEach(function (root) {
@@ -116,6 +116,11 @@
     root.setAttribute("tabindex", "0");
     root.addEventListener("keydown", function (e) { if (e.key === "ArrowRight") go(idx + 1); if (e.key === "ArrowLeft") go(idx - 1); });
     if ("IntersectionObserver" in window) {
+      var near = new IntersectionObserver(function (es) { // fetch the videos one screen ahead, so they start at once
+        if (!es.some(function (en) { return en.isIntersecting; })) return;
+        near.disconnect(); $$("video", root).forEach(loadVideo);
+      }, { rootMargin: "100% 0px" });
+      near.observe(root);
       new IntersectionObserver(function (es) {
         es.forEach(function (en) {
           var was = visible; visible = en.isIntersecting && en.intersectionRatio > 0.35;
